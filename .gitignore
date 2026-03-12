@@ -1,0 +1,16 @@
+.env
+.env.backup.*
+!.env.example
+
+data/
+
+workspaces/
+
+**/node_modules/
+**/.pnpm-store/
+**/__pycache__/
+*.pyc
+
+*.log
+*.tmp
+*.bak

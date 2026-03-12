@@ -1,0 +1,113 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - ./workspaces/postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  user-service:
+    build:
+      context: ./docker/user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      USER_SERVICE_PORT: ${USER_SERVICE_PORT}
+      FLASK_ENV: ${FLASK_ENV}
+      APP_BASE_URL: ${APP_BASE_URL}
+      DATABASE_URL: host=postgres port=5432 dbname=${POSTGRES_DB} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD}
+      WECOM_CORP_ID: ${WECOM_CORP_ID}
+      WECOM_AGENT_ID: ${WECOM_AGENT_ID}
+      WECOM_SECRET: ${WECOM_SECRET}
+      WECOM_REDIRECT_URI: ${WECOM_REDIRECT_URI}
+      WECOM_STATE_SECRET: ${WECOM_STATE_SECRET}
+      WECOM_MOCK_MODE: ${WECOM_MOCK_MODE}
+      WECOM_MOCK_USER_ID: ${WECOM_MOCK_USER_ID}
+      OPENCLAW_GATEWAY_WS_URL: ws://openclaw-gateway:${OPENCLAW_PORT}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${USER_SERVICE_PORT}:${USER_SERVICE_PORT}"
+    volumes:
+      - ./workspaces:/app/workspaces
+      - ./templates:/app/templates
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:${USER_SERVICE_PORT}/healthz', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  openclaw-gateway:
+    build:
+      context: ./docker/openclaw-gateway
+      dockerfile: Dockerfile
+      args:
+        OPENCLAW_REPO: ${OPENCLAW_REPO}
+        OPENCLAW_REF: ${OPENCLAW_REF}
+    image: wecom-oc/openclaw-gateway:${OPENCLAW_REF}
+    container_name: openclaw-gateway
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      OPENCLAW_PORT: ${OPENCLAW_PORT}
+      OPENCLAW_BIND: ${OPENCLAW_BIND}
+      OPENCLAW_LOG_LEVEL: ${OPENCLAW_LOG_LEVEL}
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN}
+    depends_on:
+      user-service:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${OPENCLAW_PORT}:${OPENCLAW_PORT}"
+    volumes:
+      - ./data/openclaw:/root/.openclaw
+      - ./workspaces:/root/.openclaw/workspaces
+      - ./templates:/root/.openclaw/templates
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"const net=require('net');const s=net.connect({host:'127.0.0.1',port:Number(process.env.OPENCLAW_PORT)});s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1));setTimeout(()=>process.exit(1),3000);\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    command: >
+      sh -lc "pnpm openclaw gateway --port ${OPENCLAW_PORT} --log-level ${OPENCLAW_LOG_LEVEL} --verbose --allow-unconfigured --bind ${OPENCLAW_BIND} --auth token --token ${OPENCLAW_GATEWAY_TOKEN}"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx
+    restart: unless-stopped
+    depends_on:
+      openclaw-gateway:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    ports:
+      - "${NGINX_PORT}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

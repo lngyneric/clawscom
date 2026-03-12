@@ -1,0 +1,48 @@
+services:
+  tenant-{TENANT_CODE}-user-service:
+    image: wecom-oc-user-service
+    container_name: tenant-{TENANT_CODE}-user-service
+    restart: unless-stopped
+    env_file:
+      - ./workspaces/tenants/{TENANT_CODE}/tenant.env
+    environment:
+      USER_SERVICE_PORT: "{USER_SERVICE_PORT}"
+      APP_BASE_URL: "http://127.0.0.1:{USER_SERVICE_PORT}"
+      DATABASE_URL: "host=postgres port=5432 dbname=${POSTGRES_DB} user=${POSTGRES_USER} password=${POSTGRES_PASSWORD}"
+      OPENCLAW_GATEWAY_WS_URL: "ws://tenant-{TENANT_CODE}-gateway:{GATEWAY_PORT}"
+      OPENCLAW_GATEWAY_TOKEN: "${OPENCLAW_GATEWAY_TOKEN}"
+      WECOM_CORP_ID: "{WECOM_CORP_ID}"
+      WECOM_AGENT_ID: "{WECOM_AGENT_ID}"
+      WECOM_SECRET: "{WECOM_SECRET}"
+      WECOM_REDIRECT_URI: "http://127.0.0.1:{USER_SERVICE_PORT}/auth/callback"
+      WECOM_STATE_SECRET: "${WECOM_STATE_SECRET}"
+      WECOM_MOCK_MODE: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:{USER_SERVICE_PORT}:{USER_SERVICE_PORT}"
+    volumes:
+      - ./workspaces/tenants/{TENANT_CODE}:/app/workspaces
+      - ./templates:/app/templates
+  tenant-{TENANT_CODE}-gateway:
+    image: wecom-oc/openclaw-gateway:${OPENCLAW_REF}
+    container_name: tenant-{TENANT_CODE}-gateway
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    environment:
+      OPENCLAW_PORT: "{GATEWAY_PORT}"
+      OPENCLAW_BIND: "lan"
+      OPENCLAW_LOG_LEVEL: "${OPENCLAW_LOG_LEVEL}"
+      OPENCLAW_GATEWAY_TOKEN: "${OPENCLAW_GATEWAY_TOKEN}"
+    depends_on:
+      tenant-{TENANT_CODE}-user-service:
+        condition: service_started
+    ports:
+      - "127.0.0.1:{GATEWAY_PORT}:{GATEWAY_PORT}"
+    volumes:
+      - ./workspaces/tenants/{TENANT_CODE}/openclaw:/root/.openclaw
+      - ./templates:/root/.openclaw/templates
+    command: >
+      sh -lc "pnpm openclaw gateway --port {GATEWAY_PORT} --log-level ${OPENCLAW_LOG_LEVEL} --verbose --allow-unconfigured --bind loopback --auth token --token ${OPENCLAW_GATEWAY_TOKEN}"

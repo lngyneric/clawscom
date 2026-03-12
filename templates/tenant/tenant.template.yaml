@@ -1,0 +1,27 @@
+tenantCode: "{TENANT_CODE}"
+wecomUserId: "{WECOM_USER_ID}"
+userKey: "{USER_KEY}"
+profile:
+  profileId: "{TENANT_CODE}"
+  workspacePath: "workspaces/tenants/{TENANT_CODE}"
+  bindingPath: "workspaces/tenants/{TENANT_CODE}/binding.json"
+runtime:
+  serviceName: "tenant-{TENANT_CODE}"
+  userServicePort: "{USER_SERVICE_PORT}"
+  gatewayPort: "{GATEWAY_PORT}"
+  systemUser: "{SYSTEM_USER}"
+model:
+  provider: "{MODEL_PROVIDER}"
+  apiBase: "{MODEL_API_BASE}"
+  modelName: "{MODEL_NAME}"
+  apiKeyEnv: "{MODEL_API_KEY_ENV}"
+wecom:
+  corpId: "{WECOM_CORP_ID}"
+  agentId: "{WECOM_AGENT_ID}"
+  botId: "{BOT_ID}"
+  botSecretEnv: "{BOT_SECRET_ENV}"
+security:
+  allowedOrigins:
+    - "{ALLOWED_ORIGIN}"
+  rateLimitPerMinute: 120
+  auditLevel: "standard"
